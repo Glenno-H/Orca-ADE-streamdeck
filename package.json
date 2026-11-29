@@ -12,7 +12,8 @@
     "test": "node --import tsx --test test/*.test.ts",
     "validate": "streamdeck validate au.gkw.orcadeck.sdPlugin",
     "pack": "npm run build && streamdeck pack au.gkw.orcadeck.sdPlugin --output dist --force",
-    "check": "tsc -p . && npm test"
+    "check": "tsc -p . && npm test",
+    "check-upstream": "node scripts/check-orca-upstream.mjs"
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.6",

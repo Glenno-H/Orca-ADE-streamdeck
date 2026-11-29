@@ -66,3 +66,7 @@ The connection tests can also run against Orca's own desktop-side encryption cod
 `ORCA_SRC` to a checkout of [stablyai/orca](https://github.com/stablyai/orca).
 
 Parts of `src/orca/vendor/` are copied from Orca (MIT); see `NOTICE.md`. MIT licensed.
+
+## Checking against new Orca releases
+
+Orca changes often and this plugin uses its private phone protocol. Run `npm run check-upstream` (needs only `node` and `git`, no `npm install`) about once a week. It compares the vendored files, the RPC methods, the capabilities and the protocol version against upstream Orca and ends with `RESULT: all clear` or the number of items to review. Use `--orca <path>` to check against a local Orca checkout instead of cloning.
