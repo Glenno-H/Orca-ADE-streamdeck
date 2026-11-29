@@ -114,10 +114,12 @@ async function checkVendored() {
 	const files = readdirSync(dir).filter((f) => f.endsWith(".ts")).sort();
 	const tree = gitTry(orca, "ls-tree", "-r", "--name-only", "HEAD")?.split("\n") ?? [];
 	for (const f of files) {
-		const header = readFileSync(join(dir, f), "utf8").split("\n", 1)[0];
+		const [header, second = ""] = readFileSync(join(dir, f), "utf8").split("\n", 2);
 		const m = /^\/\/ Vendored from stablyai\/orca (\S+) @ ([0-9a-f]{7,40})\b/.exec(header);
 		if (!m) { warn(`${f}: no "Vendored from stablyai/orca <path> @ <commit>" header found`); continue; }
-		const [, path, commit] = m;
+		// Optional second line: upstream changes up to this commit were reviewed and need no change here.
+		const reviewed = /^\/\/ Reviewed against stablyai\/orca (\S+) @ ([0-9a-f]{7,40})\b/.exec(second);
+		const [, path, commit] = reviewed ?? m;
 		let headPath = path;
 		let movedNote = "";
 		if (!existsSync(join(orca, path))) {

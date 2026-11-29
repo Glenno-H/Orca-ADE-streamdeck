@@ -1,4 +1,5 @@
 // Vendored from stablyai/orca src/shared/e2ee-crypto.ts @ 8538b07f9a4 (MIT). Local changes: none.
+// Reviewed against stablyai/orca src/shared/remote-runtime/e2ee/node/e2ee-crypto.ts @ 4b6136e0ca3: upstream changes since the vendored commit are refactors only (moves, imports, an optional secretbox hook, opt-in runtime auth capabilities); wire behaviour is the same.
 // Share NaCl box format across desktop/CLI/mobile pairing with Node-compatible primitives, avoiding main imports from CLI.
 import nacl from 'tweetnacl'
 

@@ -1,4 +1,5 @@
 // Vendored from stablyai/orca src/shared/paired-e2ee-primitives.ts @ 8538b07f9a4 (MIT). Local changes: none.
+// Reviewed against stablyai/orca src/shared/remote-runtime/e2ee/paired-e2ee-primitives.ts @ 4b6136e0ca3: upstream changes since the vendored commit are refactors only (moves, imports, an optional secretbox hook, opt-in runtime auth capabilities); wire behaviour is the same.
 import type { SecretboxOpen } from './mobile-e2ee-v2-framing'
 
 // Inject platform adapters for Node, browser and Hermes NaCl/base64 differences, size limits and Buffer availability.

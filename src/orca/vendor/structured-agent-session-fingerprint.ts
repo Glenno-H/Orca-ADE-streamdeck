@@ -1,4 +1,5 @@
 // Vendored from stablyai/orca src/shared/agent-session/lifecycle/structured-agent-session-mutation.ts @ 8538b07f9a4 (MIT). Local changes: only structuredAgentSessionPayloadFingerprint and createStructuredAgentSessionOperationId kept; sha256 comes from node:crypto instead of Orca's pure-JS sha256; formatting only.
+// Reviewed against stablyai/orca src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation.ts @ 4b6136e0ca3: upstream changes since the vendored commit are refactors only (moves, imports, an optional secretbox hook, opt-in runtime auth capabilities); wire behaviour is the same.
 import { createHash } from "node:crypto";
 
 function canonicalize(value: unknown): string {

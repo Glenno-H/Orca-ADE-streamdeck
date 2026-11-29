@@ -1,4 +1,5 @@
 // Vendored from stablyai/orca src/shared/mobile-e2ee-v2-node-key-schedule.ts @ 8538b07f9a4 (MIT). Local changes: none.
+// Reviewed against stablyai/orca src/shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule.ts @ 4b6136e0ca3: upstream changes since the vendored commit are refactors only (moves, imports, an optional secretbox hook, opt-in runtime auth capabilities); wire behaviour is the same.
 import { createHash, hkdfSync } from 'node:crypto'
 
 const SALT_LABEL = new TextEncoder().encode('orca-mobile-e2ee/v2/salt\0')
