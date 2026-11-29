@@ -333,6 +333,70 @@ describe("OrcaConnection against Orca's desktop-side E2EE v2 session", { skip },
 		await waitFor(() => server.conns.length >= 2, 3000, "reconnect after dead probes");
 		assert.ok(dropReasons.some((r) => /stopped responding/.test(r)), `drop reasons: ${JSON.stringify(dropReasons)}`);
 	});
+
+	/** A port nothing listens on: open a server, note its port, close it. */
+	async function deadPort(): Promise<number> {
+		const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+		await new Promise((r) => wss.once("listening", r));
+		const port = (wss.address() as { port: number }).port;
+		await new Promise((r) => wss.close(r));
+		return port;
+	}
+
+	it("moves on to the next address when the first has nothing listening", async () => {
+		const behavior = defaultBehavior({});
+		const server = await startServer(behavior);
+		cleanups.push(() => server.close());
+		const dead = await deadPort();
+		const conn = new OrcaConnection({
+			offer: { v: 2, endpoint: `ws://127.0.0.1:${dead}`, deviceToken: behavior.token, publicKeyB64: server.publicKeyB64 },
+			endpoints: [`ws://127.0.0.1:${dead}`, `ws://127.0.0.1:${server.port}`],
+			capabilities: [],
+			timing: { ...FAST, reconnectDelaysMs: [5000] },
+		});
+		cleanups.push(() => conn.stop());
+		conn.start();
+		// Well inside the 5 s back-off: the second address was tried straight away.
+		await waitFor(() => conn.state === "connected", 2000, "connected via the second address");
+		assert.equal(conn.endpoint, `ws://127.0.0.1:${server.port}`);
+		// The working address goes first after a drop.
+		server.conns[0]!.ws.terminate();
+		await waitFor(() => server.conns.length >= 2 && conn.state === "connected", 8000, "reconnected");
+		assert.equal(conn.endpoint, `ws://127.0.0.1:${server.port}`);
+	});
+
+	it("skips an impostor with the wrong key without sending it the token", async () => {
+		const behavior = defaultBehavior({});
+		const impostor = await startServer(behavior);
+		const real = await startServer(behavior);
+		cleanups.push(() => impostor.close(), () => real.close());
+		const conn = new OrcaConnection({
+			offer: { v: 2, endpoint: `ws://127.0.0.1:${real.port}`, deviceToken: behavior.token, publicKeyB64: real.publicKeyB64 },
+			endpoints: [`ws://127.0.0.1:${impostor.port}`, `ws://127.0.0.1:${real.port}`],
+			capabilities: [],
+			timing: { ...FAST, reconnectDelaysMs: [5000] },
+		});
+		cleanups.push(() => conn.stop());
+		conn.start();
+		await waitFor(() => conn.state === "connected", 2000, "connected to the real Orca");
+		assert.equal(impostor.authAttempts, 0, "the token never goes to the wrong Orca");
+		assert.equal(real.authAttempts, 1);
+	});
+
+	it("backs off and says how many ports it tried when none answer", async () => {
+		const a = await deadPort();
+		const b = await deadPort();
+		const conn = new OrcaConnection({
+			offer: { v: 2, endpoint: `ws://127.0.0.1:${a}`, deviceToken: "t", publicKeyB64: Buffer.from(nacl.box.keyPair().publicKey).toString("base64") },
+			endpoints: [`ws://127.0.0.1:${a}`, `ws://127.0.0.1:${b}`],
+			capabilities: [],
+			timing: { ...FAST, reconnectDelaysMs: [5000] },
+		});
+		cleanups.push(() => conn.stop());
+		conn.start();
+		await waitFor(() => conn.state === "offline", 2000, "offline after one round");
+		assert.match(conn.lastError, /also tried 1 other port/);
+	});
 });
 
 if (!haveOrca) console.log(skip);

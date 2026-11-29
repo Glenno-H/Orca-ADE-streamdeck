@@ -41,8 +41,9 @@ that first: each pairing code is for one device.
 
 - Logs: `%APPDATA%\Elgato\StreamDeck\Plugins\au.gkw.orcadeck.sdPlugin\logs\`. They list the hosts
   and agent counts it sees and any errors. They never contain the pairing code.
-- **Orca not reachable**: is the Orca desktop app open? If Orca listens somewhere other than
-  this PC, put its address in **Orca address**.
+- **Orca not reachable**: is the Orca desktop app open? If Windows reserved Orca's usual port at
+  startup, Orca moves to another one (6770–6799); the plugin finds it on its own. If Orca runs
+  on another computer, put its address in **Orca address** (leave it blank otherwise).
 - **Pairing revoked**: pair again with a fresh code.
 
 ## Security

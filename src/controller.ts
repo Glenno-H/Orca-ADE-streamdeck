@@ -6,6 +6,7 @@ import type { JsonObject } from "@elgato/utils";
 import { agentForWorktree, filterForBoard, orderBoard, type Agent, type BoardShow } from "./orca/agents";
 import { OrcaConnection } from "./orca/connection";
 import { fetchPendingApproval, respondToApproval, type PendingApproval } from "./orca/approvals";
+import { endpointsFor } from "./orca/endpoints";
 import { CLIENT_CAPABILITIES, OrcaHub } from "./orca/hub";
 import { parsePairingCode, type PairingOffer } from "./orca/pairing";
 import { usageView, type UsageProvider } from "./orca/usage";
@@ -54,21 +55,6 @@ type UsageKey = { action: KeyAction<UsageSettings>; provider: UsageProvider };
 /** Usage is read from the paired desktop every minute, asking it to re-measure every 5 minutes. */
 const USAGE_POLL_MS = 60_000;
 const USAGE_REFRESH_MS = 5 * 60_000;
-
-/** Loopback on the offer's port: the plugin runs on the same PC as Orca. */
-export function endpointFor(offer: PairingOffer, address: string | undefined): string {
-	const typed = address?.trim();
-	if (typed) return /^wss?:\/\//.test(typed) ? typed : `ws://${typed.includes(":") ? typed : `${typed}:${portOf(offer.endpoint)}`}`;
-	return `ws://127.0.0.1:${portOf(offer.endpoint)}`;
-}
-
-function portOf(endpoint: string): string {
-	try {
-		return new URL(endpoint).port || "6768";
-	} catch {
-		return "6768";
-	}
-}
 
 /** Reading order across devices: device, then row, then column. */
 function readingOrder(a: KeyAction<AgentSettings>, b: KeyAction<AgentSettings>): number {
@@ -166,9 +152,10 @@ class Controller {
 			return;
 		}
 		const log = (level: "debug" | "info" | "warn" | "error", msg: string) => streamDeck.logger[level](msg);
-		const endpoint = endpointFor(offer, this.#settings.address);
-		streamDeck.logger.info(`Connecting to Orca at ${endpoint}`);
-		const conn = new OrcaConnection({ offer, endpoint, capabilities: CLIENT_CAPABILITIES, log });
+		// This PC on the paired port first, then Orca's fallback ports (it moves when the port is taken at startup).
+		const endpoints = endpointsFor(offer.endpoint, this.#settings.address);
+		streamDeck.logger.info(`Connecting to Orca at ${endpoints[0]}${endpoints.length > 1 ? ` (or ${endpoints.length - 1} fallback ports)` : ""}`);
+		const conn = new OrcaConnection({ offer, endpoints, capabilities: CLIENT_CAPABILITIES, log });
 		const hub = new OrcaHub(conn, { log });
 		this.#conn = conn;
 		this.#hub = hub;
