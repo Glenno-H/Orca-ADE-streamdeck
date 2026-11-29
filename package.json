@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.6",
-    "koffi": "^2.16.4",
     "tweetnacl": "^1.0.3",
     "ws": "^8.23.0"
   },

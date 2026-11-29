@@ -11,7 +11,6 @@ import { CLIENT_CAPABILITIES, OrcaHub } from "./orca/hub";
 import { parsePairingCode, type PairingOffer } from "./orca/pairing";
 import { usageView, type UsageProvider } from "./orca/usage";
 import { agentKeyImage, approvalKeyImage, emptyKeyImage, type KeyTextSize, nextKeyImage, offlineKeyImage, usageKeyImage } from "./render";
-import { focusOrca } from "./win32";
 
 export type AlertStyle = "key" | "pulse";
 export type GlobalSettings = JsonObject & {
@@ -477,10 +476,6 @@ class Controller {
 		void action.showOk();
 	}
 
-	pressShowOrca(action: KeyAction<JsonObject>): void {
-		if (!raiseOrca()) void action.showAlert();
-	}
-
 	async #jump(agent: Agent, action: KeyAction<JsonObject> | KeyAction<AgentSettings>): Promise<void> {
 		try {
 			await this.#hub!.reveal(agent);
@@ -491,16 +486,6 @@ class Controller {
 			streamDeck.logger.warn(`Jump failed: ${err instanceof Error ? err.message : String(err)}`);
 			void action.showAlert();
 		}
-		raiseOrca();
-	}
-}
-
-function raiseOrca(): boolean {
-	try {
-		return focusOrca();
-	} catch (err) {
-		streamDeck.logger.warn(`Couldn't bring Orca to the front: ${err instanceof Error ? err.message : String(err)}`);
-		return false;
 	}
 }
 

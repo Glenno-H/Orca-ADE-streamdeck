@@ -81,30 +81,6 @@ export class NextWaitingAction extends SingletonAction<JsonObject> {
 	}
 }
 
-/** Brings the Orca window to the front. */
-@action({ UUID: `${PLUGIN_UUID}.show` })
-export class ShowOrcaAction extends SingletonAction<JsonObject> {
-	override onWillAppear(ev: WillAppearEvent<JsonObject>): void {
-		if (ev.action.isKey()) controller.addPlainKey(ev.action, "show");
-	}
-
-	override onWillDisappear(ev: WillDisappearEvent<JsonObject>): void {
-		controller.removeKey(ev.action.id);
-	}
-
-	override onKeyDown(ev: KeyDownEvent<JsonObject>): void {
-		if (ev.action.isKey()) controller.pressShowOrca(ev.action);
-	}
-
-	override async onPropertyInspectorDidAppear(): Promise<void> {
-		await streamDeck.ui.sendToPropertyInspector(controller.describe());
-	}
-
-	override async onSendToPlugin(ev: SendToPluginEvent<JsonObject, JsonObject>): Promise<void> {
-		await handleCommon(ev.payload);
-	}
-}
-
 /** Shared Approve / Deny behaviour: answers the deck's last-jumped agent's permission request. */
 abstract class ApprovalAction extends SingletonAction<JsonObject> {
 	protected abstract readonly choice: "allow" | "deny";

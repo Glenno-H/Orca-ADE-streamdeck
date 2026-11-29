@@ -91,22 +91,6 @@
 			]
 		},
 		{
-			"Name": "Show Orca",
-			"UUID": "au.gkw.orcadeck.show",
-			"Icon": "imgs/actions/show/icon",
-			"Tooltip": "Brings the Orca window to the front.",
-			"Controllers": [
-				"Keypad"
-			],
-			"SupportedInMultiActions": true,
-			"States": [
-				{
-					"Image": "imgs/actions/show/key",
-					"ShowTitle": false
-				}
-			]
-		},
-		{
 			"Name": "Usage",
 			"UUID": "au.gkw.orcadeck.usage",
 			"Icon": "imgs/actions/usage/icon",
