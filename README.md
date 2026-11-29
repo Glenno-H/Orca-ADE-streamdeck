@@ -60,6 +60,7 @@ global plugin settings on this PC, never in key settings or profile exports.
 npm install
 npm run check   # typecheck + tests
 npm run pack    # builds dist/au.gkw.orcadeck.streamDeckPlugin
+npm run archive -- --to <folder>   # copies the build to <folder>/v<version>/ with SHA256SUMS; never overwrites
 ```
 
 The connection tests can also run against Orca's own desktop-side encryption code: set
