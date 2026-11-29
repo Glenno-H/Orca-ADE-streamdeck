@@ -135,3 +135,84 @@ test("reveal re-selects the tab after the desktop has switched, and a newer jump
 	assert.equal(tabCalls(first!.tabId), 1);
 	assert.equal(tabCalls(second!.tabId), 3);
 });
+
+// ---- pushed updates ----
+
+type FakeStream = { method: string; host?: string; onFrame: (f: unknown) => void; onError?: (e: Error) => void; closed: boolean };
+
+function streamingRpc(handlers: Record<string, (params: unknown, host?: string) => unknown>) {
+	const base = fakeRpc(handlers);
+	const streams: FakeStream[] = [];
+	return Object.assign(base, {
+		streams,
+		subscribe(method: string, _params: unknown, onFrame: (f: unknown) => void, opts?: { executionHost?: string; onError?: (e: Error) => void }) {
+			const s: FakeStream = { method, host: opts?.executionHost, onFrame, onError: opts?.onError, closed: false };
+			streams.push(s);
+			return { close: () => void (s.closed = true) };
+		},
+	});
+}
+
+const chatTab = (id: string, state: string) => ({ type: "agent-session", id: `agent-session:${id}`, title: id, sessionId: id, agent: "claude", isActive: false, chatStatus: { state, updatedAt: 1 } });
+const basics = {
+	"status.get": () => ({ capabilities: ["mobile.desktop-relay.v1"] }),
+	"mobileRelay.hosts.list": () => ({ hosts: [{ hostId: "runtime:srv", label: "My Secret Server", relay: "ready" }] }),
+	"worktree.ps": () => ({ worktrees: [] }),
+	"session.tabs.listAll": () => ({ snapshots: [] }),
+};
+
+test("tab changes are pushed: no more asking once the stream is live", async () => {
+	const rpc = streamingRpc(basics);
+	const hub = new OrcaHub(rpc, { streamedWorktreeEvery: 1000 });
+	await hub.refresh(1_000_000);
+	assert.deepEqual(rpc.streams.map((s) => [s.method, s.host]), [["session.tabs.subscribeAll", undefined], ["session.tabs.subscribeAll", "runtime:srv"]]);
+	const server = rpc.streams[1]!;
+	server.onFrame({ type: "snapshots", snapshots: [{ worktree: "r::/srv/a", tabs: [chatTab("a", "working")] }] });
+	assert.equal(hub.isStreaming("runtime:srv"), true);
+	assert.deepEqual(hub.agents.map((a) => a.state), ["working"]);
+	// A worktree update arrives on its own, with no request.
+	server.onFrame({ type: "updated", worktree: "r::/srv/a", tabs: [chatTab("a", "blocked")] });
+	assert.deepEqual(hub.agents.map((a) => a.state), ["blocked"]);
+	server.onFrame({ type: "updated", worktree: "r::/srv/b", tabs: [chatTab("b", "working")] });
+	assert.equal(hub.agents.length, 2);
+	server.onFrame({ type: "updated", worktree: "r::/srv/b", removed: true });
+	assert.equal(hub.agents.length, 1);
+	// Later rounds don't ask that server for its tabs.
+	rpc.calls.length = 0;
+	await hub.refresh(1_000_100);
+	assert.ok(!rpc.calls.some((c) => c.method === "session.tabs.listAll" && c.executionHost === "runtime:srv"));
+	assert.ok(rpc.calls.some((c) => c.method === "session.tabs.listAll" && c.executionHost === undefined), "the desktop, whose stream hasn't started, is still asked");
+});
+
+test("a refused stream falls back to asking, and tries again later", async () => {
+	const rpc = streamingRpc(basics);
+	const hub = new OrcaHub(rpc, { streamRetryMs: 10_000 });
+	await hub.refresh(1_000_000);
+	rpc.streams[1]!.onError?.(new Error("method_not_supported"));
+	assert.equal(rpc.streams[1]!.closed, true);
+	rpc.calls.length = 0;
+	await hub.refresh(1_000_100);
+	assert.ok(rpc.calls.some((c) => c.method === "session.tabs.listAll" && c.executionHost === "runtime:srv"));
+	assert.equal(rpc.streams.filter((s) => s.host === "runtime:srv").length, 1, "no new stream yet");
+	await hub.refresh(1_020_000);
+	assert.equal(rpc.streams.filter((s) => s.host === "runtime:srv").length, 2, "tries the stream again after the wait");
+});
+
+test("a stream that never sends its first snapshot is dropped for polling", async () => {
+	const rpc = streamingRpc(basics);
+	const hub = new OrcaHub(rpc, { streamStartTimeoutMs: 5_000 });
+	await hub.refresh(1_000_000);
+	await hub.refresh(1_010_000);
+	assert.equal(rpc.streams[1]!.closed, true);
+	assert.equal(hub.isStreaming("runtime:srv"), false);
+});
+
+test("stop closes every stream; logs name hosts neutrally", async () => {
+	const rpc = streamingRpc(basics);
+	const hub = new OrcaHub(rpc);
+	await hub.refresh(1_000_000);
+	assert.equal(hub.hostTag("desktop"), "this PC");
+	assert.equal(hub.hostTag("runtime:srv"), "server 1");
+	hub.stop();
+	assert.ok(rpc.streams.every((s) => s.closed));
+});
