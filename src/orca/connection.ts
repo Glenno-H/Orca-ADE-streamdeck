@@ -43,6 +43,12 @@ export type OrcaConnectionOptions = {
 	offer: PairingOffer;
 	/** Overrides offer.endpoint, e.g. ws://127.0.0.1:<port> when running on the desktop's own PC. */
 	endpoint?: string;
+	/**
+	 * Addresses to try in order (wins over `endpoint`). A candidate that fails before Orca proves
+	 * its pinned key moves straight on to the next one; once every candidate has failed, the
+	 * normal back-off applies. The address that worked goes first next time.
+	 */
+	endpoints?: string[];
 	/** Sent via runtime.clientCapabilities.update after authentication (max 64). */
 	capabilities: string[];
 	log?: (level: LogLevel, msg: string) => void;
@@ -102,7 +108,10 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 export class OrcaConnection extends EventEmitter {
 	private readonly offer: PairingOffer;
-	private readonly endpoint: string;
+	private readonly endpoints: string[];
+	private endpointIndex = 0;
+	/** The first failure of the current round, shown if every address fails. */
+	private roundError = "";
 	private readonly capabilities: string[];
 	private readonly logFn: (level: LogLevel, msg: string) => void;
 	private readonly WS: typeof WebSocket;
@@ -130,7 +139,8 @@ export class OrcaConnection extends EventEmitter {
 			throw new Error(`At most ${MAX_CAPABILITIES} client capabilities are allowed`);
 		}
 		this.offer = opts.offer;
-		this.endpoint = opts.endpoint ?? opts.offer.endpoint;
+		const endpoints = opts.endpoints?.length ? opts.endpoints : [opts.endpoint ?? opts.offer.endpoint];
+		this.endpoints = [...new Set(endpoints)];
 		this.capabilities = [...opts.capabilities];
 		this.logFn = opts.log ?? (() => {});
 		this.WS = opts.WebSocketImpl ?? WebSocket;
@@ -157,6 +167,11 @@ export class OrcaConnection extends EventEmitter {
 		return this._lastError;
 	}
 
+	/** The address of the current or most recent connection attempt. */
+	get endpoint(): string {
+		return this.endpoints[this.endpointIndex] ?? this.endpoints[0]!;
+	}
+
 	/** Subscribe to state changes. Returns an unsubscribe function. */
 	onState(cb: (state: ConnectionState) => void): () => void {
 		this.stateListeners.add(cb);
@@ -170,6 +185,8 @@ export class OrcaConnection extends EventEmitter {
 		if (this.started) return;
 		this.started = true;
 		this.attempt = 0;
+		this.endpointIndex = 0;
+		this.roundError = "";
 		this.openSocket();
 	}
 
@@ -253,7 +270,7 @@ export class OrcaConnection extends EventEmitter {
 			authRejected: false
 		};
 		this.session = session;
-		this.log("debug", `Opening socket (attempt ${this.attempt + 1})`);
+		this.log("debug", `Opening socket to ${this.endpoint} (attempt ${this.attempt + 1})`);
 
 		socket.on("open", () => {
 			if (this.session !== session) return;
@@ -359,7 +376,15 @@ export class OrcaConnection extends EventEmitter {
 			this.log("warn", `Could not send client capabilities: ${errMessage(error)}`);
 		}
 		if (this.session !== session) return;
+		if (this.endpointIndex !== 0) {
+			// Remember the address that answered: try it first after the next drop.
+			const [found] = this.endpoints.splice(this.endpointIndex, 1);
+			this.endpoints.unshift(found!);
+			this.endpointIndex = 0;
+			this.log("info", `Found Orca at ${found}`);
+		}
 		this.attempt = 0;
+		this.roundError = "";
 		this._lastError = "";
 		this.missedProbes = 0;
 		this.setState("connected");
@@ -386,7 +411,7 @@ export class OrcaConnection extends EventEmitter {
 		if (code === UNAUTHORIZED_CLOSE_CODE && !this._lastError) {
 			this._lastError = "Orca refused the secure handshake";
 		}
-		this.scheduleReconnect();
+		this.nextAddressOrReconnect(session.readyAccepted);
 	}
 
 	/** Tear down a socket for a local reason, then fall into the normal reconnect path. */
@@ -406,13 +431,37 @@ export class OrcaConnection extends EventEmitter {
 		} catch {
 			// already gone
 		}
-		if (this.started) this.scheduleReconnect();
+		if (this.started) this.nextAddressOrReconnect(session.readyAccepted);
 	}
 
 	private fail(reason: string): void {
 		this._lastError = reason;
 		this.log("warn", reason);
-		if (this.started) this.scheduleReconnect();
+		if (this.started) this.nextAddressOrReconnect(false);
+	}
+
+	/**
+	 * After a failed attempt: if Orca never proved its key here, try the next address straight
+	 * away; once all have failed (or the right Orca dropped us), back off and start again from the top.
+	 */
+	private nextAddressOrReconnect(provenOrca: boolean): void {
+		if (!this.started) return;
+		if (!this.roundError) this.roundError = this._lastError;
+		if (!provenOrca && this.endpointIndex + 1 < this.endpoints.length) {
+			this.endpointIndex++;
+			this.clearReconnect();
+			this.reconnectTimer = setTimeout(() => {
+				this.reconnectTimer = null;
+				this.openSocket();
+			}, 0);
+			return;
+		}
+		if (this.endpoints.length > 1 && !provenOrca) {
+			this._lastError = `${this.roundError || "Orca not reachable"} (also tried ${this.endpoints.length - 1} other ports)`;
+		}
+		this.endpointIndex = 0;
+		this.roundError = "";
+		this.scheduleReconnect();
 	}
 
 	private scheduleReconnect(): void {

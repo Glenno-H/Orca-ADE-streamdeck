@@ -24,7 +24,6 @@ const glyphs = {
 	approve: (c) => `<path d="M18 52 L40 74 L84 28" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`,
 	deny: (c) => `<path d="M24 24 L76 76 M76 24 L24 76" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round"/>`,
 	usage: (c) => `<rect x="14" y="56" width="16" height="30" rx="3" fill="${c}"/><rect x="42" y="38" width="16" height="48" rx="3" fill="${c}"/><rect x="70" y="16" width="16" height="70" rx="3" fill="${c}"/>`,
-	show: (c) => `<rect x="12" y="20" width="76" height="60" rx="8" fill="none" stroke="${c}" stroke-width="8"/><rect x="12" y="20" width="76" height="16" fill="${c}"/>`,
 };
 
 function png(svgBody, size, background) {
@@ -49,7 +48,7 @@ pair("imgs/plugin/marketplace", mark(ACCENT), 256, KEY_BG);
 pair("imgs/plugin/category-icon", mark("#ffffff"), 28);
 
 // Action list icons (white on transparent) and default key art.
-const keyText = { agent: "Agent", next: "Next", show: "Orca", approve: "Allow", deny: "Deny", usage: "Usage" };
+const keyText = { agent: "Agent", next: "Next", approve: "Allow", deny: "Deny", usage: "Usage" };
 const keyColor = { agent: BLUE, approve: "#2e8b57", deny: "#c0392b" };
 for (const [name, glyph] of Object.entries(glyphs)) {
 	pair(`imgs/actions/${name}/icon`, glyph("#ffffff"), 20);

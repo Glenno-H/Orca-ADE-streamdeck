@@ -1,6 +1,6 @@
 {
   "name": "orca-deck",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Free, open-source Stream Deck plugin for Orca (Windows): see which agents need you, jump to them, approve or deny, and watch your usage limits.",
   "license": "MIT",
@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.6",
-    "koffi": "^2.16.4",
     "tweetnacl": "^1.0.3",
     "ws": "^8.23.0"
   },
