@@ -10,6 +10,7 @@ import { endpointsFor } from "./orca/endpoints";
 import { CLIENT_CAPABILITIES, OrcaHub } from "./orca/hub";
 import { parsePairingCode, type PairingOffer } from "./orca/pairing";
 import { usageView, type UsageProvider } from "./orca/usage";
+import { redact } from "./redact";
 import { agentKeyImage, approvalKeyImage, emptyKeyImage, type KeyTextSize, nextKeyImage, offlineKeyImage, usageKeyImage } from "./render";
 
 export type AlertStyle = "key" | "pulse";
@@ -63,6 +64,16 @@ function readingOrder(a: KeyAction<AgentSettings>, b: KeyAction<AgentSettings>):
 }
 
 class Controller {
+	/** Logs with project, chat and server names and file paths hidden (logs may end up in bug reports). */
+	#log(level: "debug" | "info" | "warn" | "error", msg: string): void {
+		const hub = this.#hub;
+		const names: string[] = [];
+		for (const a of hub?.agents ?? []) names.push(a.worktreeName, a.worktreeId, a.title);
+		for (const h of hub?.hosts ?? []) if (h.executionHost) names.push(h.label);
+		if (this.lastJumped) names.push(this.lastJumped.worktreeName, this.lastJumped.worktreeId, this.lastJumped.title);
+		streamDeck.logger[level](redact(msg, names));
+	}
+
 	#settings: GlobalSettings = {};
 	#conn: OrcaConnection | undefined;
 	#hub: OrcaHub | undefined;
@@ -125,7 +136,7 @@ class Controller {
 		}
 		this.#settings = { ...this.#settings, pairingCode: code.trim() };
 		await streamDeck.settings.setGlobalSettings(this.#settings);
-		streamDeck.logger.info("Paired with a new code; connecting.");
+		this.#log("info", "Paired with a new code; connecting.");
 		this.#connect();
 		return undefined;
 	}
@@ -150,10 +161,10 @@ class Controller {
 			this.#setStatus("unpaired");
 			return;
 		}
-		const log = (level: "debug" | "info" | "warn" | "error", msg: string) => streamDeck.logger[level](msg);
+		const log = (level: "debug" | "info" | "warn" | "error", msg: string) => this.#log(level, msg);
 		// This PC on the paired port first, then Orca's fallback ports (it moves when the port is taken at startup).
 		const endpoints = endpointsFor(offer.endpoint, this.#settings.address);
-		streamDeck.logger.info(`Connecting to Orca at ${endpoints[0]}${endpoints.length > 1 ? ` (or ${endpoints.length - 1} fallback ports)` : ""}`);
+		this.#log("info", `Connecting to Orca at ${endpoints[0]}${endpoints.length > 1 ? ` (or ${endpoints.length - 1} fallback ports)` : ""}`);
 		const conn = new OrcaConnection({ offer, endpoints, capabilities: CLIENT_CAPABILITIES, log });
 		const hub = new OrcaHub(conn, { log });
 		this.#conn = conn;
@@ -181,7 +192,7 @@ class Controller {
 	#setStatus(status: Status): void {
 		if (status === this.#status) return this.#render();
 		this.#status = status;
-		streamDeck.logger.info(`Orca connection: ${status}${this.#conn?.lastError ? ` (${this.#conn.lastError})` : ""}`);
+		this.#log("info", `Orca connection: ${status}${this.#conn?.lastError ? ` (${this.#conn.lastError})` : ""}`);
 		this.#render();
 		void streamDeck.ui.sendToPropertyInspector(this.describe()).catch(() => {});
 	}
@@ -190,9 +201,11 @@ class Controller {
 		const hub = this.#hub;
 		if (!hub) return;
 		const by = (pred: (a: Agent) => boolean) => hub.agents.filter(pred).length;
-		const errors = [...hub.hostErrors].map(([h, e]) => `${h}: ${e}`).join("; ");
-		streamDeck.logger.info(
-			`Hosts: ${hub.hosts.map((h) => h.label).join(", ")} · agents ${hub.agents.length} ` +
+		const errors = [...hub.hostErrors].map(([h, e]) => `${hub.hostTag(h)}: ${e}`).join("; ");
+		const hosts = hub.hosts.map((h) => `${hub.hostTag(h.hostId)}${hub.isStreaming(h.hostId) ? " (pushed)" : " (polled)"}`).join(", ");
+		this.#log(
+			"info",
+			`Hosts: ${hosts} · agents ${hub.agents.length} ` +
 				`(needs you ${by((a) => a.needsYou)}, working ${by((a) => a.state === "working")}, done ${by((a) => a.state === "done")})` +
 				(errors ? ` · errors: ${errors}` : ""),
 		);
@@ -362,7 +375,7 @@ class Controller {
 					try {
 						pending = await fetchPendingApproval(conn, target, this.#executionHost(target));
 					} catch (err) {
-						streamDeck.logger.warn(`Couldn't read the permission request: ${err instanceof Error ? err.message : String(err)}`);
+						this.#log("warn", `Couldn't read the permission request: ${err instanceof Error ? err.message : String(err)}`);
 					}
 				}
 				this.#pending = pending;
@@ -397,21 +410,21 @@ class Controller {
 			const host = this.#executionHost(target);
 			const fresh = await fetchPendingApproval(conn, target, host);
 			if (!fresh || fresh.itemId !== shown.itemId) {
-				streamDeck.logger.info("Permission request changed before the key press; not answering.");
+				this.#log("info", "Permission request changed before the key press; not answering.");
 				void action.showAlert();
 				return;
 			}
 			if (!(choice === "allow" ? fresh.allowOptionId : fresh.denyOptionId)) {
-				streamDeck.logger.warn(`No safe "${choice}" option on this request; answer it in Orca.`);
+				this.#log("warn", `No safe "${choice}" option on this request; answer it in Orca.`);
 				void action.showAlert();
 				return;
 			}
 			const outcome = await respondToApproval(conn, fresh, choice, host);
-			streamDeck.logger.info(`${choice === "allow" ? "Allowed" : "Denied"} ${fresh.toolName ?? "request"} for ${target.worktreeName}: ${outcome}`);
+			this.#log("info", `${choice === "allow" ? "Allowed" : "Denied"} a ${fresh.toolName ?? "permission"} request on ${this.#hub?.hostTag(target.hostId) ?? "a host"}: ${outcome}`);
 			if (outcome === "accepted") void action.showOk();
 			else void action.showAlert();
 		} catch (err) {
-			streamDeck.logger.warn(`Answer failed: ${err instanceof Error ? err.message : String(err)}`);
+			this.#log("warn", `Answer failed: ${err instanceof Error ? err.message : String(err)}`);
 			void action.showAlert();
 		} finally {
 			void this.#refreshPending();
@@ -449,7 +462,7 @@ class Controller {
 				this.#accounts = await conn.call("accounts.list", { refreshUsage }, { timeoutMs: refreshUsage ? 30_000 : 10_000 });
 				if (refreshUsage) this.#usageRefreshedAt = Date.now();
 			} catch (err) {
-				streamDeck.logger.warn(`Couldn't read usage: ${err instanceof Error ? err.message : String(err)}`);
+				this.#log("warn", `Couldn't read usage: ${err instanceof Error ? err.message : String(err)}`);
 			} finally {
 				this.#usageLoading = false;
 			}
@@ -481,9 +494,9 @@ class Controller {
 			await this.#hub!.reveal(agent);
 			this.lastJumped = agent;
 			void this.#refreshPending();
-			streamDeck.logger.info(`Jumped to ${agent.worktreeName} / ${agent.kind} tab on ${agent.hostId}`);
+			this.#log("info", `Jumped to a ${agent.kind} tab on ${this.#hub?.hostTag(agent.hostId) ?? "a host"}`);
 		} catch (err) {
-			streamDeck.logger.warn(`Jump failed: ${err instanceof Error ? err.message : String(err)}`);
+			this.#log("warn", `Jump failed: ${err instanceof Error ? err.message : String(err)}`);
 			void action.showAlert();
 		}
 	}

@@ -3,7 +3,7 @@
 A Stream Deck plugin for [Orca](https://onorca.dev): see which of your agents need you at a glance,
 and jump straight to them. Unofficial; not made by Stably.
 
-**Status: 0.6.** Pairing, live agent keys and jumping are confirmed working on Windows (26 Nov
+**Status: 0.7.** Pairing, live agent keys and jumping are confirmed working on Windows (26 Nov
 2026). Approve/Deny arrived in 0.2; the board filter in 0.3; large, easy-to-read keys in 0.4; the Usage key in 0.5.
 
 ## Keys
@@ -22,7 +22,8 @@ and jump straight to them. Unofficial; not made by Stably.
 The plugin pairs with the Orca desktop app on the same PC **exactly like Orca's phone app**, and
 sees every host that desktop is connected to (including remote Orca servers). Traffic is
 end-to-end encrypted with Orca's own protocol; the pairing can be revoked in Orca at any time.
-Like the phone app, it only works while the Orca desktop app is open.
+Like the phone app, it only works while the Orca desktop app is open. Orca pushes tab changes to
+the plugin as they happen; a host that can't push is asked every 1.5 seconds instead.
 
 ## Install and pair (Windows)
 
@@ -39,7 +40,9 @@ that first: each pairing code is for one device.
 ## Troubleshooting
 
 - Logs: `%APPDATA%\Elgato\StreamDeck\Plugins\au.gkw.orcadeck.sdPlugin\logs\`. They list the hosts
-  and agent counts it sees and any errors. They never contain the pairing code.
+  (as "this PC" / "server 1"…), agent counts and any errors. Project, chat and server names and
+  file paths are hidden, so a log is safe to attach to a bug report. They never contain the
+  pairing code.
 - **Orca not reachable**: is the Orca desktop app open? If Windows reserved Orca's usual port at
   startup, Orca moves to another one (6770–6799); the plugin finds it on its own. If Orca runs
   on another computer, put its address in **Orca address** (leave it blank otherwise).
@@ -57,9 +60,14 @@ global plugin settings on this PC, never in key settings or profile exports.
 npm install
 npm run check   # typecheck + tests
 npm run pack    # builds dist/au.gkw.orcadeck.streamDeckPlugin
+npm run archive -- --to <folder>   # copies the build to <folder>/v<version>/ with SHA256SUMS; never overwrites
 ```
 
 The connection tests can also run against Orca's own desktop-side encryption code: set
 `ORCA_SRC` to a checkout of [stablyai/orca](https://github.com/stablyai/orca).
 
 Parts of `src/orca/vendor/` are copied from Orca (MIT); see `NOTICE.md`. MIT licensed.
+
+## Checking against new Orca releases
+
+Orca changes often and this plugin uses its private phone protocol. Run `npm run check-upstream` (needs only `node` and `git`, no `npm install`) about once a week. It compares the vendored files, the RPC methods, the capabilities and the protocol version against upstream Orca and ends with `RESULT: all clear` or the number of items to review. Use `--orca <path>` to check against a local Orca checkout instead of cloning.

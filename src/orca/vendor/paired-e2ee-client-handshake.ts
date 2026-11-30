@@ -1,4 +1,5 @@
 // Vendored from stablyai/orca src/shared/paired-e2ee-client-handshake.ts @ 8538b07f9a4 (MIT). Local changes: removed the device-key credential path (and its device-key-proof import); token auth only.
+// Reviewed against stablyai/orca src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake.ts @ 4b6136e0ca3: upstream changes since the vendored commit are refactors only (moves, imports, an optional secretbox hook, opt-in runtime auth capabilities); wire behaviour is the same.
 import type { MobileE2EETransport } from './mobile-e2ee-v2-contract'
 import type { PairedE2EEKeyPair, PairedE2EEPrimitives } from './paired-e2ee-primitives'
 import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'

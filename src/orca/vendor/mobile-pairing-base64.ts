@@ -1,4 +1,5 @@
 // Vendored from stablyai/orca src/shared/mobile-pairing-base64.ts @ 8538b07f9a4 (MIT). Local changes: none.
+// Reviewed against stablyai/orca src/shared/remote-runtime/pairing/mobile-pairing-base64.ts @ 4b6136e0ca3: upstream changes since the vendored commit are refactors only (moves, imports, an optional secretbox hook, opt-in runtime auth capabilities); wire behaviour is the same.
 import { PAIRING_CODE_MAX_CHARACTERS } from './mobile-pairing-protocol-limits'
 
 export function normalizePairingBase64(base64url: string): string {
