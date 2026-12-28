@@ -47,8 +47,9 @@ export type OrcaConnectionOptions = {
 	 * Addresses to try in order (wins over `endpoint`). A candidate that fails before Orca proves
 	 * its pinned key moves straight on to the next one; once every candidate has failed, the
 	 * normal back-off applies. The address that worked goes first next time.
+	 * A function is asked again at the start of every round, as Orca can restart on another port.
 	 */
-	endpoints?: string[];
+	endpoints?: string[] | (() => string[]);
 	/** Sent via runtime.clientCapabilities.update after authentication (max 64). */
 	capabilities: string[];
 	log?: (level: LogLevel, msg: string) => void;
@@ -108,8 +109,11 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 export class OrcaConnection extends EventEmitter {
 	private readonly offer: PairingOffer;
-	private readonly endpoints: string[];
+	private readonly listEndpoints: () => string[];
+	private endpoints: string[] = [];
 	private endpointIndex = 0;
+	/** The last address where Orca proved its key; tried first while it is still a candidate. */
+	private provenEndpoint: string | null = null;
 	/** The first failure of the current round, shown if every address fails. */
 	private roundError = "";
 	private readonly capabilities: string[];
@@ -139,8 +143,13 @@ export class OrcaConnection extends EventEmitter {
 			throw new Error(`At most ${MAX_CAPABILITIES} client capabilities are allowed`);
 		}
 		this.offer = opts.offer;
-		const endpoints = opts.endpoints?.length ? opts.endpoints : [opts.endpoint ?? opts.offer.endpoint];
-		this.endpoints = [...new Set(endpoints)];
+		const { endpoints } = opts;
+		const single = opts.endpoint ?? opts.offer.endpoint;
+		this.listEndpoints = () => {
+			const listed = typeof endpoints === "function" ? endpoints() : endpoints;
+			return listed?.length ? listed : [single];
+		};
+		this.startRound();
 		this.capabilities = [...opts.capabilities];
 		this.logFn = opts.log ?? (() => {});
 		this.WS = opts.WebSocketImpl ?? WebSocket;
@@ -185,8 +194,7 @@ export class OrcaConnection extends EventEmitter {
 		if (this.started) return;
 		this.started = true;
 		this.attempt = 0;
-		this.endpointIndex = 0;
-		this.roundError = "";
+		this.startRound();
 		this.openSocket();
 	}
 
@@ -376,13 +384,8 @@ export class OrcaConnection extends EventEmitter {
 			this.log("warn", `Could not send client capabilities: ${errMessage(error)}`);
 		}
 		if (this.session !== session) return;
-		if (this.endpointIndex !== 0) {
-			// Remember the address that answered: try it first after the next drop.
-			const [found] = this.endpoints.splice(this.endpointIndex, 1);
-			this.endpoints.unshift(found!);
-			this.endpointIndex = 0;
-			this.log("info", `Found Orca at ${found}`);
-		}
+		if (this.endpointIndex !== 0) this.log("info", `Found Orca at ${this.endpoint}`);
+		this.provenEndpoint = this.endpoint;
 		this.attempt = 0;
 		this.roundError = "";
 		this._lastError = "";
@@ -459,9 +462,15 @@ export class OrcaConnection extends EventEmitter {
 		if (this.endpoints.length > 1 && !provenOrca) {
 			this._lastError = `${this.roundError || "Orca not reachable"} (also tried ${this.endpoints.length - 1} other ports)`;
 		}
+		this.scheduleReconnect();
+	}
+
+	private startRound(): void {
+		const listed = new Set(this.listEndpoints());
+		const proven = this.provenEndpoint;
+		this.endpoints = proven !== null && listed.has(proven) ? [...new Set([proven, ...listed])] : [...listed];
 		this.endpointIndex = 0;
 		this.roundError = "";
-		this.scheduleReconnect();
 	}
 
 	private scheduleReconnect(): void {
@@ -477,6 +486,7 @@ export class OrcaConnection extends EventEmitter {
 		this.log("info", `Reconnecting in ${delay} ms`);
 		this.reconnectTimer = setTimeout(() => {
 			this.reconnectTimer = null;
+			this.startRound();
 			this.openSocket();
 		}, delay);
 	}

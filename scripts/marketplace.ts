@@ -42,9 +42,9 @@ const agent = (worktreeName: string, title: string, state: Agent["state"], extra
 
 const board: (Agent | undefined)[] = [
 	agent("web-app", "Add dark mode toggle", "blocked"),
-	agent("api", "Fix flaky login test", "waiting"),
+	agent("api", "Fix flaky login test", "waiting", { agentType: "codex" }),
 	agent("billing", "Refactor invoice export", "working"),
-	agent("docs-site", "Write release notes", "working"),
+	agent("docs-site", "Write release notes", "working", { agentType: "codex" }),
 	agent("mobile-app", "Upgrade to Expo 55", "working"),
 	agent("infra", "Rotate staging certs", "done"),
 	agent("search", "Tune ranking weights", "done"),
@@ -88,9 +88,12 @@ const mark = (x: number, y: number, size: number, fill: string) =>
 	`<g transform="translate(${x} ${y}) scale(${size / 100})"><path d="M30 70 C38 48 46 28 62 14 C60 34 64 52 74 70 Z" fill="${fill}"/>` +
 	`<path d="M12 78 C24 70 36 70 50 78 C64 86 76 86 88 78" fill="none" stroke="${fill}" stroke-width="7" stroke-linecap="round"/></g>`;
 
+/** Sample remote hosts: these worktrees live on another machine Orca is connected to. */
+const HOSTS: Record<string, string> = { billing: "devbox", "mobile-app": "devbox" };
+
 const boardKeys = (size: "large" = "large", showState = true) => [
-	...board.slice(0, 5).map((a) => (a ? agentKeyImage(a, false, size, showState) : undefined)),
-	...board.slice(5).map((a) => (a ? agentKeyImage(a, false, size, showState) : undefined)),
+	...board.slice(0, 5).map((a) => (a ? agentKeyImage(a, false, size, showState, HOSTS[a.worktreeName]) : undefined)),
+	...board.slice(5).map((a) => (a ? agentKeyImage(a, false, size, showState, HOSTS[a.worktreeName]) : undefined)),
 	emptyKeyImage(""), emptyKeyImage(""), emptyKeyImage(""),
 	nextKeyImage(2), approvalKeyImage({ choice: "allow", active: true, target: "web-app", toolName: "Bash" }), approvalKeyImage({ choice: "deny", active: true, target: "web-app" }),
 	usageKeyImage({ status: "ok", provider: "claude", usedPercent: 42, window: "week", resetText: "Thu 1AM" }), emptyKeyImage(""),
@@ -103,17 +106,18 @@ save("app-icon.png", `<svg xmlns="http://www.w3.org/2000/svg" width="288" height
 save("thumbnail.png", page(
 	mark(110, 250, 150, ACCENT) +
 	`<text x="110" y="500" font-family="DejaVu Sans" font-weight="700" font-size="92" fill="#ffffff">Orca ADE</text>` +
-	`<text x="110" y="580" font-family="DejaVu Sans" font-weight="700" font-size="44" fill="#9aa3ad">Your agents on Stream Deck</text>` +
+	`<text x="110" y="580" font-family="DejaVu Sans" font-weight="700" font-size="44" fill="#9aa3ad">Orca on your Stream Deck</text>` +
+	`<text x="110" y="640" font-family="DejaVu Sans" font-weight="700" font-size="34" fill="#6b7480">For Orca on Windows</text>` +
 	deck(860, 170, 150, boardKeys()),
 ));
 
 // 1: the live board.
-save("gallery-1.png", page(headline("See who needs you", "Agents that need you come first. Press to jump there.") + deck(370, 330, 150, boardKeys())));
+save("gallery-1.png", page(headline("Your Orca board at a glance", "Orca's agents, the ones that need you first. Press to open the chat.") + deck(370, 330, 150, boardKeys())));
 
 // 2: approve / deny.
 const askKey = agentKeyImage(board[0]!, false, "large", true);
 save("gallery-2.png", page(
-	headline("Approve or deny from your desk", "Allow once or deny the agent's request, without the keyboard.") +
+	headline("Answer Orca's permission prompts", "Allow once or deny, without leaving what you're doing.") +
 	key(470, 420, 260, askKey) +
 	`<path d="M790 550 L900 550 M870 520 L900 550 L870 580" fill="none" stroke="#9aa3ad" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>` +
 	key(960, 420, 260, approvalKeyImage({ choice: "allow", active: true, target: "web-app", toolName: "Bash" })) +
@@ -123,13 +127,13 @@ save("gallery-2.png", page(
 // 3: big, readable keys.
 const four = board.slice(0, 4).map((a) => a!);
 save("gallery-3.png", page(
-	headline("Big, easy-to-read keys", "Colour says the state. Show or hide the state word.") +
-	four.map((a, i) => key(330 + i * 330, 340, 270, agentKeyImage(a, false, "large", false))).join(""),
+	headline("Big, easy-to-read keys", "Icons and badges, or the classic flat look: your choice.") +
+	four.map((a, i) => key(330 + i * 330, 340, 270, agentKeyImage(a, false, "large", true, HOSTS[a.worktreeName]))).join(""),
 ));
 
 // 4: usage and waiting count.
 save("gallery-4.png", page(
-	headline("Limits and queue at a glance", "Claude and Codex usage, and how many agents are waiting.") +
+	headline("Limits and queue at a glance", "Claude and Codex usage from Orca, and how many agents wait on you.") +
 	key(330, 360, 270, usageKeyImage({ status: "ok", provider: "claude", usedPercent: 42, window: "week", resetText: "Thu 1AM" })) +
 	key(660, 360, 270, usageKeyImage({ status: "ok", provider: "codex", usedPercent: 78, window: "5h", resetText: "3:40PM" })) +
 	key(990, 360, 270, nextKeyImage(2)) +

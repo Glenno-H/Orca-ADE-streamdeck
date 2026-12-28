@@ -6,7 +6,7 @@ talk to the Orca desktop app the same way Orca's mobile companion does.
 
 Source: https://github.com/stablyai/orca at commit 8538b07f9a4.
 
-Vendored files (all from `src/shared/` in that repository; each carries a header comment
+Vendored files (from `src/shared/` in that repository unless noted; each carries a header comment
 listing any local changes):
 
 - `mobile-pairing-protocol-limits.ts`
@@ -21,6 +21,7 @@ listing any local changes):
 - `paired-e2ee-v2-client-session.ts`
 - `paired-e2ee-handshake-deadline.ts`
 - `structured-agent-session-fingerprint.ts` (from `src/shared/agent-session/lifecycle/structured-agent-session-mutation.ts`; only the payload fingerprint and operation id helpers, sha256 via node:crypto)
+- `agent-logos.ts` (from `src/renderer/src/components/status-bar/icons.tsx` and `src/renderer/src/lib/agent-icon-glyphs.tsx`; path data only, drawn in one colour). The logos themselves are trademarks of their owners (Anthropic, OpenAI, Google, GitHub, OpenCode, Pi) and are shown on keys only when the user turns them on.
 
 `src/orca/pairing.ts` re-implements the pairing-offer validation of `pairing.ts` and
 `mobile-relay-pairing-offer.ts` by hand (no zod) and `src/orca/connection.ts` re-implements the

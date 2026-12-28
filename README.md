@@ -3,19 +3,21 @@
 A Stream Deck plugin for [Orca](https://onorca.dev): see which of your agents need you at a glance,
 and jump straight to them. Unofficial; not made by Stably.
 
-**Status: 0.7.** Pairing, live agent keys and jumping are confirmed working on Windows (26 Nov
+**Status: 0.8.** Pairing, live agent keys and jumping are confirmed working on Windows (26 Nov
 2026). Approve/Deny arrived in 0.2; the board filter in 0.3; large, easy-to-read keys in 0.4; the Usage key in 0.5.
 
 ## Keys
 
 | Key | What it does |
 |---|---|
-| **Agent** | Shows one agent: worktree, title and state. Blue working, amber needs you, green finished (not looked at yet), grey checked or stopped. Press to jump to it in Orca. Set to **Auto** or **One worktree**. All Auto keys together form one live board with no gaps: agents that need you first, then the rest in a steady order; when a job leaves, the ones after it slide up. **Board shows** picks what fills it: waiting, working and finished-but-unchecked (default; a finished job drops off once you've looked at it in Orca, e.g. by pressing its key), only waiting on you, or everything. |
+| **Agent** | Shows one agent: worktree, title and state. Blue working, amber needs you, green finished (not looked at yet), grey checked or stopped. Press to jump to it in Orca. Set to **Auto** or **One worktree**. All Auto keys together form one live board with no gaps: agents that need you first, then the rest in a steady order; when a job leaves, the ones after it slide up. **Board shows** picks what fills it: waiting, working and finished-but-unchecked (default; a finished job stays until you press its key or open its worktree in Orca after it finished; **Finished jobs** can make it key presses only, or follow Orca's unread dot as before), only waiting on you, or everything. |
 | **Next Waiting** | Shows, big, how many agents are waiting on you; each press jumps to the next one. |
 | **Usage** | How much of your **Claude** or **Codex** limit is used (pick in its settings): the tightest of the 5-hour, weekly and Fable-weekly limits, and when it resets. Green under 70%, amber 70–89%, red 90%+. Read from the Orca app on this PC every minute, re-measured every 5 minutes; press to refresh now. |
 | **Approve** / **Deny** | Answer the permission request of the agent you **last jumped to from the deck** (its name is on the key). Approve allows once, never "always". Green/red while there's a request; dim otherwise. Before answering, the plugin re-checks that the same request is still waiting. Chat agents only for now. |
 
-**Key text** (any key's settings): **Large** (default) shows a big worktree name, one line of the chat's title (so two chats in one worktree are told apart) and a one-word state (YOUR GO, ALLOW?, WORKING, DONE, SEEN), with dark text on amber for contrast. **State word → Hide** drops the state word and lets the colour say it, giving the name and two lines of chat title more room. **Detailed** is smaller and shows more of the chat title.
+**Key text** (any key's settings): **Large** (default) shows the agent type (Claude, Codex…) and, for agents on a remote Orca host, that host's name along the top; then a big worktree name, one line of the chat's title (so two chats in one worktree are told apart) and a state icon with a one-word state (YOUR GO, ALLOW?, WORKING, DONE, SEEN), with dark text on amber for contrast. **State word → Hide** drops the state word and lets the colour say it, giving the name and two lines of chat title more room. **Detailed** is smaller and shows more of the chat title.
+
+**Key style** (any key's settings): **Modern** (default) adds a soft gradient and, on agent keys, the options below. **Classic** is the original flat 0.7 look, exactly. With Modern, an agent key's settings also offer **State icons** (show/hide), **Icon place** (beside the state word; in the top row; or big and faint behind the text. The last two keep the state word full size, and large keys with the state word hidden use the top row unless you pick behind), **Working spinner** (spins or still; it steps at most 8 key updates a second in total, inside Elgato's limit), **Agent** (name, logo and name, logo only, or off; logos are the ones Orca shows) and **Host badge** (show for agents on remote Orca hosts, or hide).
 
 ## How it connects
 
@@ -44,7 +46,8 @@ that first: each pairing code is for one device.
   file paths are hidden, so a log is safe to attach to a bug report. They never contain the
   pairing code.
 - **Orca not reachable**: is the Orca desktop app open? If Windows reserved Orca's usual port at
-  startup, Orca moves to another one (6770–6799); the plugin finds it on its own. If Orca runs
+  startup, Orca moves to another one (usually 6770–6799, or a random one if those are reserved too);
+  the plugin reads the port Orca saved and finds it on its own. If Orca runs
   on another computer, put its address in **Orca address** (leave it blank otherwise).
 - **Pairing revoked**: pair again with a fresh code.
 

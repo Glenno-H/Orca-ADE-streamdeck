@@ -5,13 +5,15 @@ import type { JsonObject } from "@elgato/utils";
 
 import { agentForWorktree, filterForBoard, orderBoard, type Agent, type BoardShow } from "./orca/agents";
 import { OrcaConnection } from "./orca/connection";
+import { FinishedJobs, type FinishedUntil } from "./orca/finished-jobs";
 import { fetchPendingApproval, respondToApproval, type PendingApproval } from "./orca/approvals";
 import { endpointsFor } from "./orca/endpoints";
 import { CLIENT_CAPABILITIES, OrcaHub } from "./orca/hub";
 import { parsePairingCode, type PairingOffer } from "./orca/pairing";
+import { readSavedPort } from "./orca/saved-port";
 import { usageView, type UsageProvider } from "./orca/usage";
 import { redact } from "./redact";
-import { agentKeyImage, approvalKeyImage, emptyKeyImage, type KeyTextSize, nextKeyImage, offlineKeyImage, usageKeyImage } from "./render";
+import { type AgentBadge, agentKeyImage, approvalKeyImage, DEFAULT_LOOK, emptyKeyImage, type KeyLook, type KeyTextSize, nextKeyImage, offlineKeyImage, usageKeyImage } from "./render";
 
 export type AlertStyle = "key" | "pulse";
 export type GlobalSettings = JsonObject & {
@@ -26,6 +28,19 @@ export type GlobalSettings = JsonObject & {
 	keyText?: KeyTextSize;
 	/** Large agent keys: show the state word (WORKING, DONE…) or let colour alone say it. Default: show. */
 	stateWord?: "show" | "hide";
+	/** Modern (default): gradient, state icons and badges. Classic: the flat 0.7 look. */
+	keyStyle?: KeyLook["style"];
+	stateIcons?: "show" | "hide";
+	/** Agent type in the top row of large agent keys. Default: name. */
+	agentBadge?: AgentBadge;
+	/** Remote host's name on agent keys. Default: show. */
+	hostBadge?: "show" | "hide";
+	/** Modern style with state icons: turn the working spinner, or keep it still. Default: spin. */
+	spinner?: "spin" | "still";
+	/** Agent keys: state icon beside the state word (default), in the top row, or faint behind the text. */
+	iconPlace?: KeyLook["iconPlace"];
+	/** When a finished job leaves the default board. Default: once you open its worktree in Orca or press its key. */
+	finishedUntil?: FinishedUntil;
 };
 export type AgentSettings = JsonObject & {
 	mode?: "auto" | "pinned";
@@ -44,6 +59,9 @@ const STATUS_LABEL: Record<Exclude<Status, "connected">, string> = {
 };
 
 const PULSE_MS = 700;
+// Elgato's guidelines cap a plugin at 10 key-image updates a second; the spinner stays inside 8, less any pulsing.
+const SPIN_UPDATES_PER_SEC = 8;
+const SPIN_MIN_MS = 250;
 
 type AgentKey = { action: KeyAction<AgentSettings>; settings: AgentSettings };
 type PlainKey = { action: KeyAction<JsonObject>; label: string };
@@ -97,6 +115,9 @@ class Controller {
 	#lastImage = new Map<string, string>();
 	#pulseOn = false;
 	#pulseTimer: ReturnType<typeof setInterval> | undefined;
+	#spinTimer: ReturnType<typeof setTimeout> | undefined;
+	#finished = new FinishedJobs();
+	#spinFrame = 0;
 	#nextIndex = 0;
 	/** The agent the deck last jumped to (what Approve/Deny will act on, once they exist). */
 	lastJumped: Agent | undefined;
@@ -162,14 +183,25 @@ class Controller {
 			return;
 		}
 		const log = (level: "debug" | "info" | "warn" | "error", msg: string) => this.#log(level, msg);
-		// This PC on the paired port first, then Orca's fallback ports (it moves when the port is taken at startup).
-		const endpoints = endpointsFor(offer.endpoint, this.#settings.address);
-		this.#log("info", `Connecting to Orca at ${endpoints[0]}${endpoints.length > 1 ? ` (or ${endpoints.length - 1} fallback ports)` : ""}`);
+		const { address } = this.#settings;
+		let announced: string | undefined;
+		// Asked again before every retry round, so an Orca that restarts on another port is found.
+		const endpoints = () => {
+			const typed = Boolean(address?.trim());
+			const savedPort = typed ? undefined : readSavedPort();
+			const list = endpointsFor(offer.endpoint, address, savedPort);
+			const where = typed ? "typed address" : savedPort === undefined ? "no port saved by Orca" : `port ${savedPort} saved by Orca`;
+			const line = `Looking for Orca at ${list[0]} (${where}${list.length > 1 ? `, or ${list.length - 1} other ports` : ""})`;
+			if (line !== announced) this.#log("info", line);
+			announced = line;
+			return list;
+		};
 		const conn = new OrcaConnection({ offer, endpoints, capabilities: CLIENT_CAPABILITIES, log });
 		const hub = new OrcaHub(conn, { log });
 		this.#conn = conn;
 		this.#hub = hub;
-		hub.onChange(() => {
+		hub.onChange((agents) => {
+			this.#finished.update(agents, this.#finishedUntil());
 			this.#logSummary();
 			this.#render();
 			void this.#refreshPending();
@@ -254,7 +286,8 @@ class Controller {
 
 	#render(): void {
 		const connected = this.#status === "connected";
-		const agents = this.#hub?.agents ?? [];
+		const until = this.#finishedUntil();
+		const agents = this.#finished.apply(this.#hub?.agents ?? [], until);
 		const keys = [...this.#agentKeys.values()];
 
 		const pinned = keys.filter((k) => k.settings.mode === "pinned");
@@ -268,7 +301,7 @@ class Controller {
 			shown.set(k.action.id, agent);
 			if (agent) pinnedKeys.add(agent.key);
 		}
-		const board = filterForBoard(agents, this.#settings.boardShow);
+		const board = filterForBoard(agents, this.#settings.boardShow, until === "orca" ? undefined : (a) => this.#finished.isUnchecked(a.key));
 		// Fill Auto keys in reading order with no gaps.
 		const ordered = orderBoard(board, this.#boardOrder, pinnedKeys);
 		this.#boardOrder = ordered.map((a) => a.key);
@@ -279,12 +312,18 @@ class Controller {
 
 		const pulsing = this.#settings.alertStyle === "pulse" && [...shown.values()].some((a) => a?.needsYou);
 		this.#setPulse(pulsing);
+		const look = this.#look();
+		const spinners = connected && look.style === "modern" && look.stateIcons && this.#settings.spinner !== "still"
+			? [...shown.values()].filter((a) => a?.state === "working").length
+			: 0;
+		const pulseRate = pulsing ? ([...shown.values()].filter((a) => a?.needsYou).length * 1000) / PULSE_MS : 0;
+		this.#setSpin(spinners, Math.max(2, SPIN_UPDATES_PER_SEC - pulseRate));
 
 		for (const k of keys) {
 			const agent = shown.get(k.action.id);
 			let image: string;
 			if (!connected) image = offlineKeyImage(STATUS_LABEL[this.#status as Exclude<Status, "connected">]);
-			else if (agent) image = agentKeyImage(agent, pulsing && agent.needsYou && !this.#pulseOn, this.#textSize(), this.#settings.stateWord !== "hide");
+			else if (agent) image = agentKeyImage(agent, pulsing && agent.needsYou && !this.#pulseOn, this.#textSize(), this.#settings.stateWord !== "hide", this.#remoteHostLabel(agent), look, this.#spinFrame);
 			else if (k.settings.mode === "pinned") image = emptyKeyImage(k.settings.pin ? (k.settings.pinLabel ?? "Quiet") : "Pick a worktree", this.#textSize());
 			// Spare keys stay plain; only an entirely empty board says so.
 			else image = emptyKeyImage(boardEmpty ? (this.#settings.boardShow === "all" ? "No agents" : this.#settings.boardShow === "waiting" ? "Nothing waiting" : "All quiet") : "", this.#textSize());
@@ -302,14 +341,46 @@ class Controller {
 		if (!key) return;
 		if (key.label !== "next") return;
 		const waiting = this.#status === "connected" ? (this.#hub?.agents ?? []).filter((a) => a.needsYou).length : undefined;
-		const image = nextKeyImage(waiting);
+		const image = nextKeyImage(waiting, this.#look());
 		if (this.#lastImage.get(id) === image) return;
 		this.#lastImage.set(id, image);
 		void key.action.setImage(image).catch(() => {});
 	}
 
+	#finishedUntil(): FinishedUntil {
+		const v = this.#settings.finishedUntil;
+		return v === "key" || v === "orca" ? v : "orca-or-key";
+	}
+
+	#look(): KeyLook {
+		const s = this.#settings;
+		return {
+			style: s.keyStyle === "classic" ? "classic" : "modern",
+			stateIcons: s.stateIcons !== "hide",
+			iconPlace: s.iconPlace === "top" || s.iconPlace === "behind" ? s.iconPlace : "band",
+			agentBadge: s.agentBadge ?? DEFAULT_LOOK.agentBadge,
+			hostBadge: s.hostBadge !== "hide",
+		};
+	}
+
 	#textSize(): KeyTextSize {
 		return this.#settings.keyText === "detailed" ? "detailed" : "large";
+	}
+
+	/** Steps the spinner on `count` working keys, spacing frames so they stay within `perSecond` updates in total. */
+	#setSpin(count: number, perSecond: number): void {
+		if (!count) {
+			if (this.#spinTimer) clearTimeout(this.#spinTimer);
+			this.#spinTimer = undefined;
+			this.#spinFrame = 0;
+			return;
+		}
+		if (this.#spinTimer) return;
+		this.#spinTimer = setTimeout(() => {
+			this.#spinTimer = undefined;
+			this.#spinFrame = (this.#spinFrame + 1) % 8;
+			this.#render();
+		}, Math.max(SPIN_MIN_MS, Math.ceil((count * 1000) / perSecond)));
 	}
 
 	#setPulse(on: boolean): void {
@@ -330,7 +401,9 @@ class Controller {
 	async pressAgentKey(action: KeyAction<AgentSettings>): Promise<void> {
 		const agent = this.#shown.get(action.id);
 		if (!agent || this.#status !== "connected") return void action.showAlert();
-		await this.#jump(agent, action);
+		if (!(await this.#jump(agent, action)) || agent.state !== "done") return;
+		this.#finished.check(agent.key);
+		this.#render();
 	}
 
 	async pressNextWaiting(action: KeyAction<JsonObject>): Promise<void> {
@@ -352,6 +425,12 @@ class Controller {
 	#target(): Agent | undefined {
 		const key = this.lastJumped?.key;
 		return key ? this.#hub?.agents.find((a) => a.key === key) : undefined;
+	}
+
+	/** The host's name for agents on a remote Orca host; undefined for this PC. */
+	#remoteHostLabel(agent: Agent): string | undefined {
+		const host = this.#hub?.hosts.find((h) => h.hostId === agent.hostId);
+		return host?.executionHost ? host.label : undefined;
 	}
 
 	#executionHost(agent: Agent): string | undefined {
@@ -392,7 +471,7 @@ class Controller {
 		for (const { action, choice } of this.#approvalKeys.values()) {
 			const optionReady = choice === "allow" ? this.#pending?.allowOptionId : this.#pending?.denyOptionId;
 			const image = connected
-				? approvalKeyImage({ choice, active: !!this.#pending && !!optionReady, target: target?.worktreeName, toolName: this.#pending?.toolName }, this.#textSize())
+				? approvalKeyImage({ choice, active: !!this.#pending && !!optionReady, target: target?.worktreeName, toolName: this.#pending?.toolName }, this.#textSize(), this.#look())
 				: offlineKeyImage(STATUS_LABEL[this.#status as Exclude<Status, "connected">]);
 			if (this.#lastImage.get(action.id) === image) continue;
 			this.#lastImage.set(action.id, image);
@@ -475,7 +554,7 @@ class Controller {
 		const connected = this.#status === "connected";
 		for (const { action, provider } of this.#usageKeys.values()) {
 			const image = connected
-				? usageKeyImage(this.#accounts === undefined ? undefined : usageView(this.#accounts, provider), this.#textSize())
+				? usageKeyImage(this.#accounts === undefined ? undefined : usageView(this.#accounts, provider), this.#textSize(), this.#look())
 				: offlineKeyImage(STATUS_LABEL[this.#status as Exclude<Status, "connected">]);
 			if (this.#lastImage.get(action.id) === image) continue;
 			this.#lastImage.set(action.id, image);
@@ -489,15 +568,18 @@ class Controller {
 		void action.showOk();
 	}
 
-	async #jump(agent: Agent, action: KeyAction<JsonObject> | KeyAction<AgentSettings>): Promise<void> {
+	/** True when Orca showed the agent. */
+	async #jump(agent: Agent, action: KeyAction<JsonObject> | KeyAction<AgentSettings>): Promise<boolean> {
 		try {
 			await this.#hub!.reveal(agent);
 			this.lastJumped = agent;
 			void this.#refreshPending();
 			this.#log("info", `Jumped to a ${agent.kind} tab on ${this.#hub?.hostTag(agent.hostId) ?? "a host"}`);
+			return true;
 		} catch (err) {
 			this.#log("warn", `Jump failed: ${err instanceof Error ? err.message : String(err)}`);
 			void action.showAlert();
+			return false;
 		}
 	}
 }

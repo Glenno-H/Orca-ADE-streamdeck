@@ -1,5 +1,7 @@
-First Marketplace release.
-- Agent keys form a live, gap-free board of your Orca agents; press to jump to the agent's chat.
-- Approve / Deny keys for permission requests (allow once only).
+First Marketplace release of the Stream Deck companion for Orca on Windows.
+- Pairs with the Orca desktop app like Orca's phone app; nothing to install inside Orca.
+- Agent keys form a live board of your Orca chats; press one to open that chat in Orca.
+- Approve / Deny keys for Orca's permission prompts (allow once only).
 - Next Waiting and Usage keys.
-- Large, easy-to-read keys, with an option to hide the state word.
+- Finished jobs stay on the board until you've checked them.
+- Keys show a state icon, the agent type, and a badge for agents on remote Orca hosts; each can be turned off, or switch to the classic flat look. The working spinner turns.
