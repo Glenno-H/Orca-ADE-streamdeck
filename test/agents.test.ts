@@ -21,6 +21,8 @@ const snapshots = [
 			chat("b", "blocked", 300),
 			{ type: "terminal", id: "t1::leaf1", title: "bash", leafId: "leaf1", parentTabId: "t1", isActive: true }, // plain shell
 			{ type: "terminal", id: "t2::leaf2", title: "claude", customTitle: "Fix tests", leafId: "leaf2", parentTabId: "t2", isActive: false, agentStatus: { state: "working", agentType: "claude", updatedAt: 400 } },
+			// Orca: an unverifiable restored row shows as no status yet.
+			{ type: "terminal", id: "t3::leaf3", title: "claude", leafId: "leaf3", parentTabId: "t3", isActive: false, agentStatus: { state: "done", updatedAt: 500, restoredUnconfirmed: true } },
 			{ type: "browser", id: "b1", title: "docs", isActive: false },
 		],
 	},

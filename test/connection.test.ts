@@ -365,6 +365,25 @@ describe("OrcaConnection against Orca's desktop-side E2EE v2 session", { skip },
 		assert.equal(conn.endpoint, `ws://127.0.0.1:${server.port}`);
 	});
 
+	it("finds Orca on a port it only saves after the first round has failed", async () => {
+		const behavior = defaultBehavior({});
+		const server = await startServer(behavior);
+		cleanups.push(() => server.close());
+		const dead = `ws://127.0.0.1:${await deadPort()}`;
+		const list = [dead];
+		const conn = new OrcaConnection({
+			offer: { v: 2, endpoint: dead, deviceToken: behavior.token, publicKeyB64: server.publicKeyB64 },
+			endpoints: () => [...list],
+			capabilities: [],
+			timing: { ...FAST, reconnectDelaysMs: [50] },
+		});
+		cleanups.push(() => conn.stop());
+		conn.start();
+		await waitFor(() => conn.state === "offline", 2000, "offline after one round");
+		list.unshift(`ws://127.0.0.1:${server.port}`);
+		await waitFor(() => conn.state === "connected", 2000, "connected on the newly saved port");
+	});
+
 	it("skips an impostor with the wrong key without sending it the token", async () => {
 		const behavior = defaultBehavior({});
 		const impostor = await startServer(behavior);

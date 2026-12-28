@@ -84,3 +84,48 @@ test("hiding the state word gives the name and two lines of title the whole key"
 	assert.ok(!noState.includes("WORKING") && noState.includes("Prod") && noState.includes("drafter"));
 	assert.ok(svg(agentKeyImage(agent(), false, "large", true)).includes("WORKING"));
 });
+
+test("large keys name the agent type, and remote agents their host", async () => {
+	const { agentKeyImage, agentLabel } = await import("../src/render");
+	const svg = (url: string) => decodeURIComponent(url.slice("data:image/svg+xml,".length));
+	assert.equal(agentLabel("opencode"), "OpenCode");
+	assert.equal(agentLabel("agent"), undefined);
+	const local = svg(agentKeyImage(agent({ agentType: "codex" })));
+	assert.ok(local.includes(">Codex<") && !local.includes("rx=\"9\""));
+	assert.ok(svg(agentKeyImage(agent(), false, "large", true, "devbox")).includes(">Claude<"));
+	const crowded = svg(agentKeyImage(agent(), false, "large", true, "a-very-long-host-name"));
+	assert.ok(crowded.includes(">a-very-l…<") && !crowded.includes("Claude"));
+});
+
+test("Classic is the flat 0.7 look; Modern can swap the agent name for its logo", async () => {
+	const { agentKeyImage } = await import("../src/render");
+	const svg = (url: string) => decodeURIComponent(url.slice("data:image/svg+xml,".length));
+	const classic = svg(agentKeyImage(agent(), false, "large", true, "devbox", { style: "classic", stateIcons: true, agentBadge: "logo-name", hostBadge: true }));
+	assert.ok(!classic.includes("linearGradient") && !classic.includes("<g transform") && !classic.includes("devbox") && !classic.includes("Claude"));
+	assert.ok(classic.includes(`y="132"`) && classic.includes(`font-size="25"`));
+	const logoOnly = svg(agentKeyImage(agent({ agentType: "codex" }), false, "large", true, undefined, { style: "modern", stateIcons: false, agentBadge: "logo", hostBadge: true }));
+	assert.ok(logoOnly.includes("scale(0.625)") && !logoOnly.includes(">Codex<") && logoOnly.includes("linearGradient"));
+});
+
+test("the working spinner turns with the animation frame; other icons don't", async () => {
+	const { agentKeyImage } = await import("../src/render");
+	const svg = (url: string) => decodeURIComponent(url.slice("data:image/svg+xml,".length));
+	assert.ok(svg(agentKeyImage(agent(), false, "large", true, undefined, undefined, 2)).includes("rotate(90 10 10)"));
+	assert.ok(!svg(agentKeyImage(agent({ state: "done" }), false, "large", true, undefined, undefined, 2)).includes("rotate("));
+});
+
+test("a top-row icon leaves the state word at its full size", async () => {
+	const { agentKeyImage } = await import("../src/render");
+	const svg = (url: string) => decodeURIComponent(url.slice("data:image/svg+xml,".length));
+	const top = svg(agentKeyImage(agent({ state: "done" }), false, "large", true, undefined, { style: "modern", stateIcons: true, iconPlace: "top", agentBadge: "name", hostBadge: true }));
+	assert.ok(top.includes(`font-size="25" font-weight="800" fill="#ffffff">DONE<`) && top.includes("translate(7 4)"));
+	const noWord = svg(agentKeyImage(agent(), false, "large", false, undefined, undefined, 1));
+	assert.ok(noWord.includes("translate(7 4)") && noWord.includes("rotate(45 10 10)"));
+});
+
+test("a faint icon behind the text sits under everything and keeps the state word full size", async () => {
+	const { agentKeyImage } = await import("../src/render");
+	const svg = (url: string) => decodeURIComponent(url.slice("data:image/svg+xml,".length));
+	const behind = svg(agentKeyImage(agent({ state: "done" }), false, "large", true, undefined, { style: "modern", stateIcons: true, iconPlace: "behind", agentBadge: "name", hostBadge: true }));
+	assert.ok(behind.indexOf(`<g opacity="0.17">`) < behind.indexOf("<text") && behind.includes(`font-size="25" font-weight="800" fill="#ffffff">DONE<`));
+});

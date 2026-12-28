@@ -26,6 +26,8 @@ export type Agent = {
 	interrupted: boolean;
 	/** False once you've looked at the agent's worktree in Orca since it last finished (Orca's "unread" dot). */
 	unread: boolean;
+	/** When the current state began (terminal agents); Orca keeps it fixed for a turn while updatedAt moves on. */
+	stateStartedAt?: number;
 	/** Tool the agent is asking to use, when Orca says (terminal agents). */
 	toolName?: string;
 	updatedAt: number;
@@ -38,6 +40,8 @@ type WireStatus = {
 	interrupted?: unknown;
 	updatedAt?: unknown;
 	toolName?: unknown;
+	stateStartedAt?: unknown;
+	restoredUnconfirmed?: unknown;
 	agentType?: unknown;
 };
 type WireTab = {
@@ -107,6 +111,8 @@ export function agentsFromSnapshots(hostId: string, snapshots: readonly WireSnap
 			const status = isChat ? tab.chatStatus : tab.agentStatus;
 			const state = status?.state;
 			if (!status || typeof state !== "string" || !STATES.has(state as AgentState)) continue;
+			// Orca: an unverifiable restored row is shown as no status yet.
+			if (status.restoredUnconfirmed === true) continue;
 			agents.push({
 				key: `${hostId}|${worktreeId}|${tabId}`,
 				hostId,
@@ -125,6 +131,7 @@ export function agentsFromSnapshots(hostId: string, snapshots: readonly WireSnap
 				unread: info?.unread ?? true,
 				toolName: str(status.toolName),
 				updatedAt: num(status.updatedAt),
+				...(typeof status.stateStartedAt === "number" && Number.isFinite(status.stateStartedAt) ? { stateStartedAt: status.stateStartedAt } : {}),
 			});
 		}
 	}
@@ -176,7 +183,8 @@ export function agentForWorktree(agents: readonly Agent[], hostId: string, workt
 /** What the Auto-key board shows: only agents waiting on you; those plus working and unchecked finished ones; or everything. */
 export type BoardShow = "waiting" | "active" | "all";
 
-export function filterForBoard(agents: readonly Agent[], show: BoardShow | undefined): Agent[] {
+/** `keep` names finished jobs that stay regardless (unchecked ones the plugin saw finish). */
+export function filterForBoard(agents: readonly Agent[], show: BoardShow | undefined, keep: (a: Agent) => boolean = () => false): Agent[] {
 	if (show === "all") return [...agents];
 	if (show === "waiting") return agents.filter((a) => a.needsYou);
 	// Default board: waiting, working, and finished jobs you haven't looked at yet. Orca's unread
@@ -188,5 +196,5 @@ export function filterForBoard(agents: readonly Agent[], show: BoardShow | undef
 		const prev = newestDone.get(at);
 		if (!prev || a.updatedAt > prev.updatedAt) newestDone.set(at, a);
 	}
-	return agents.filter((a) => a.needsYou || a.state === "working" || newestDone.get(`${a.hostId}|${a.worktreeId}`) === a);
+	return agents.filter((a) => a.needsYou || a.state === "working" || keep(a) || newestDone.get(`${a.hostId}|${a.worktreeId}`) === a);
 }

@@ -18,6 +18,14 @@ test("this PC on the paired port first, then the fallbacks", () => {
 	assert.ok(list.includes("ws://127.0.0.1:6799"));
 });
 
+test("the port Orca saved goes first, without repeats", () => {
+	const random = endpointsFor("ws://192.168.1.20:6768", undefined, 6030);
+	assert.deepEqual(random.slice(0, 3), ["ws://127.0.0.1:6030", "ws://127.0.0.1:6768", "ws://127.0.0.1:6770"]);
+	assert.equal(random.length, 32);
+	assert.equal(endpointsFor("ws://192.168.1.20:6768", undefined, 6770).length, 31);
+	assert.deepEqual(endpointsFor("ws://192.168.1.20:6768", "10.0.0.5", 6030), ["ws://10.0.0.5:6768"]);
+});
+
 test("a typed address is used on its own", () => {
 	assert.deepEqual(endpointsFor("ws://192.168.1.20:6768", "127.0.0.1:6770"), ["ws://127.0.0.1:6770"]);
 	assert.deepEqual(endpointsFor("ws://192.168.1.20:6768", "10.0.0.5"), ["ws://10.0.0.5:6768"]);

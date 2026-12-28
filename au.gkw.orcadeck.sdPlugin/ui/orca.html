@@ -27,6 +27,13 @@
 				<option value="all">Everything (incl. finished)</option>
 			</sdpi-select>
 		</sdpi-item>
+		<sdpi-item label="Finished jobs" id="finished-row">
+			<sdpi-select setting="finishedUntil" global default="orca-or-key">
+				<option value="orca-or-key">Stay until I open them in Orca or press the key</option>
+				<option value="key">Stay until I press the key</option>
+				<option value="orca">Follow Orca's unread dot (old way)</option>
+			</sdpi-select>
+		</sdpi-item>
 		<sdpi-item label="State word">
 			<sdpi-select setting="stateWord" global default="show">
 				<option value="show">Show (WORKING, DONE…)</option>
@@ -53,6 +60,49 @@
 			<option value="detailed">Detailed (smaller, with chat title)</option>
 		</sdpi-select>
 	</sdpi-item>
+
+	<sdpi-item label="Key style">
+		<sdpi-select id="key-style" setting="keyStyle" global default="modern">
+			<option value="modern">Modern: icons and badges</option>
+			<option value="classic">Classic: the original flat look</option>
+		</sdpi-select>
+	</sdpi-item>
+
+	<div id="modern-agent-only" class="hidden">
+		<sdpi-item label="State icons">
+			<sdpi-select setting="stateIcons" global default="show">
+				<option value="show">Show</option>
+				<option value="hide">Hide</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Icon place">
+			<sdpi-select setting="iconPlace" global default="band">
+				<option value="band">Beside the state word</option>
+				<option value="top">Top row (state word stays full size)</option>
+				<option value="behind">Big and faint, behind the text</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Working spinner">
+			<sdpi-select setting="spinner" global default="spin">
+				<option value="spin">Spins</option>
+				<option value="still">Still</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Agent">
+			<sdpi-select setting="agentBadge" global default="name">
+				<option value="name">Name (Claude, Codex…)</option>
+				<option value="logo-name">Logo and name</option>
+				<option value="logo">Logo only</option>
+				<option value="off">Off</option>
+			</sdpi-select>
+		</sdpi-item>
+		<sdpi-item label="Host badge">
+			<sdpi-select setting="hostBadge" global default="show">
+				<option value="show">Show for remote hosts</option>
+				<option value="hide">Hide</option>
+			</sdpi-select>
+		</sdpi-item>
+	</div>
 
 	<sdpi-item label="Waiting alert">
 		<sdpi-select setting="alertStyle" global default="key">
@@ -90,9 +140,20 @@
 	const client = SDPIComponents.streamDeckClient;
 	const $ = (id) => document.getElementById(id);
 	let settings = {};
+	let isAgent = false;
+	let keyStyle = "modern";
+
+	// The badge and icon rows only matter for agent keys in the Modern style.
+	function showLookRows() {
+		$("modern-agent-only").classList.toggle("hidden", !isAgent || keyStyle === "classic");
+	}
+	client.getGlobalSettings().then((g) => { keyStyle = (g && g.keyStyle) || "modern"; showLookRows(); });
+	client.didReceiveGlobalSettings.subscribe((ev) => { keyStyle = ev.payload.settings.keyStyle || "modern"; showLookRows(); });
+	$("key-style").addEventListener("valuechange", (e) => { keyStyle = e.target.value || "modern"; showLookRows(); });
 
 	client.getConnectionInfo().then((info) => {
-		const isAgent = info.actionInfo.action.endsWith(".agent");
+		isAgent = info.actionInfo.action.endsWith(".agent");
+		showLookRows();
 		$("agent-only").classList.toggle("hidden", !isAgent);
 		$("usage-only").classList.toggle("hidden", !info.actionInfo.action.endsWith(".usage"));
 		settings = info.actionInfo.payload.settings || {};
@@ -103,6 +164,7 @@
 	function showPin() {
 		$("pin-row").classList.toggle("hidden", settings.mode !== "pinned");
 		$("board-row").classList.toggle("hidden", settings.mode === "pinned");
+		$("finished-row").classList.toggle("hidden", settings.mode === "pinned");
 		if (settings.pin && ![...$("pin").options].some((o) => o.value === settings.pin)) {
 			$("pin").add(new Option(settings.pinLabel || "Saved worktree", settings.pin));
 		}
